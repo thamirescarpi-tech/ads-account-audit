@@ -1,0 +1,7 @@
+facebook_business==26.0.2
+google-ads==34.0.0
+gspread==6.2.1
+google-auth>=2.30
+python-dotenv>=1.0
+# só para rodar gerar_token_google.py no seu computador:
+google-auth-oauthlib>=1.2

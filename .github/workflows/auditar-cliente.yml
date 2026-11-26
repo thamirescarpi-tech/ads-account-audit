@@ -1,0 +1,106 @@
+name: Auditar cliente
+
+on:
+  workflow_dispatch:
+    inputs:
+      cliente:
+        description: "Nome do cliente (mesmo nome = mesma planilha; nome novo = planilha nova)"
+        required: true
+      conta_meta:
+        description: "ID da conta de anúncios Meta (vazio = usar as já cadastradas)"
+        required: false
+        default: ""
+      conta_google:
+        description: "ID da conta Google Ads (vazio = usar as já cadastradas)"
+        required: false
+        default: ""
+      modo:
+        description: "carga = desde a data inicial | atualizar = só ontem | avaliar = só recalcular"
+        type: choice
+        options: [carga, atualizar, avaliar]
+        default: carga
+      inicio:
+        description: "Data inicial AAAA-MM-DD (modo carga; vazio = 1º de janeiro)"
+        required: false
+        default: ""
+      resultado_meta:
+        description: "O que é resultado no Meta (action_type, separados por vírgula). Vazio = mantém/padrão"
+        required: false
+        default: ""
+      valor_meta:
+        description: "action_type de valor para ROAS no Meta (opcional)"
+        required: false
+        default: ""
+      resultado_google:
+        description: "Ações de conversão do Google que contam como resultado (opcional)"
+        required: false
+        default: ""
+
+concurrency:
+  group: auditoria
+  cancel-in-progress: false
+
+jobs:
+  auditar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      # Credenciais (Settings > Secrets and variables > Actions > Secrets)
+      META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+      META_APP_ID: ${{ secrets.META_APP_ID }}
+      META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+      GOOGLE_ADS_DEVELOPER_TOKEN: ${{ secrets.GOOGLE_ADS_DEVELOPER_TOKEN }}
+      GOOGLE_ADS_CLIENT_ID: ${{ secrets.GOOGLE_ADS_CLIENT_ID }}
+      GOOGLE_ADS_CLIENT_SECRET: ${{ secrets.GOOGLE_ADS_CLIENT_SECRET }}
+      GOOGLE_ADS_REFRESH_TOKEN: ${{ secrets.GOOGLE_ADS_REFRESH_TOKEN }}
+      GOOGLE_ADS_LOGIN_CUSTOMER_ID: ${{ secrets.GOOGLE_ADS_LOGIN_CUSTOMER_ID }}
+      GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+      GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+      PLANILHA_CONTROLE_ID: ${{ secrets.PLANILHA_CONTROLE_ID }}
+      GOOGLE_SHEETS_CREDENTIALS_FILE: ./service-account.json
+      # Configurações gerais (Settings > Secrets and variables > Actions > Variables)
+      META_ATIVO: ${{ vars.META_ATIVO }}
+      GOOGLE_ATIVO: ${{ vars.GOOGLE_ATIVO }}
+      META_ACOES_RESULTADO: ${{ vars.META_ACOES_RESULTADO }}
+      META_ACOES_VALOR: ${{ vars.META_ACOES_VALOR }}
+      GOOGLE_ACOES_RESULTADO: ${{ vars.GOOGLE_ACOES_RESULTADO }}
+      JANELAS_DIAS: ${{ vars.JANELAS_DIAS }}
+      LIMIAR_VEREDITO: ${{ vars.LIMIAR_VEREDITO }}
+      MIN_RESULTADOS: ${{ vars.MIN_RESULTADOS }}
+      PASTA_DRIVE_ID: ${{ vars.PASTA_DRIVE_ID }}
+      COMPARTILHAR_COM: ${{ vars.COMPARTILHAR_COM }}
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependências
+        run: pip install -r requirements.txt
+
+      - name: Recriar a service account (só se você usar service account)
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SHEETS_CREDENTIALS_JSON }}
+        run: |
+          if [ -n "$SERVICE_ACCOUNT_JSON" ]; then echo "$SERVICE_ACCOUNT_JSON" > service-account.json; fi
+
+      - name: Auditar
+        env:
+          CLIENTE: ${{ inputs.cliente }}
+          CONTA_META: ${{ inputs.conta_meta }}
+          CONTA_GOOGLE: ${{ inputs.conta_google }}
+          MODO: ${{ inputs.modo }}
+          INICIO: ${{ inputs.inicio }}
+          RESULTADO_META: ${{ inputs.resultado_meta }}
+          VALOR_META: ${{ inputs.valor_meta }}
+          RESULTADO_GOOGLE: ${{ inputs.resultado_google }}
+        run: |
+          python main.py cliente \
+            --cliente "$CLIENTE" --meta "$CONTA_META" --google "$CONTA_GOOGLE" \
+            --modo "$MODO" --inicio "$INICIO" \
+            --resultado-meta "$RESULTADO_META" --valor-meta "$VALOR_META" \
+            --resultado-google "$RESULTADO_GOOGLE"
